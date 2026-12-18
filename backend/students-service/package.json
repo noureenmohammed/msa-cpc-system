@@ -1,0 +1,33 @@
+{
+  "name": "students-service",
+  "version": "0.0.1",
+  "private": true,
+  "description": "students-service (NestJS)",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start:dev": "nest start --watch",
+    "build": "nest build",
+    "start": "node dist/main",
+    "test": "nest build && node --test test/*.e2e.mjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.2.0",
+    "@nestjs/config": "^12.0.1",
+    "@nestjs/core": "^12.2.0",
+    "@nestjs/microservices": "^12.7.3",
+    "@nestjs/platform-express": "^12.2.0",
+    "mongodb": "^6.20.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^12.0.5",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^24",
+    "mongodb-memory-server": "^12.1.0",
+    "typescript": "^6.0.0"
+  }
+}
