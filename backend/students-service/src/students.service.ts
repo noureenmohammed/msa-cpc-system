@@ -28,11 +28,6 @@ function view({ nationalIdFrontFileId, nationalIdBackFileId, universityYearConfi
 
 const fileField = (side: Side) => (side === 'front' ? 'nationalIdFrontFileId' : 'nationalIdBackFileId');
 
-export function toSide(value: string): Side {
-  if (value !== 'front' && value !== 'back') bad('side must be front or back');
-  return value;
-}
-
 @Injectable()
 export class StudentsService {
   constructor(

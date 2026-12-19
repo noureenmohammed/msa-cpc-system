@@ -1,4 +1,4 @@
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 
 export const ROLES = ['student', 'staff', 'admin'] as const;
@@ -20,10 +20,4 @@ export function callerOf(req: Request): Caller {
   const role = req.headers['x-user-role'];
   if (Number.isInteger(id) && id > 0 && isRole(role)) return { id, role };
   throw new UnauthorizedException('Log in to continue.');
-}
-
-export function requireRole(req: Request, role: Role): Caller {
-  const caller = callerOf(req);
-  if (!hasRole(caller, role)) throw new ForbiddenException('You do not have access to this.');
-  return caller;
 }

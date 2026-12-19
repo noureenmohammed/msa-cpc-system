@@ -330,3 +330,23 @@ test('deleting a student cleans every service and can be retried', async () => {
   assert.deepEqual(calls, ['DELETE ecpc/internal/students/10/data', 'DELETE competitions/internal/students/10/data', 'DELETE training/internal/students/10/data', 'DELETE identity/internal/profiles/10']);
   assert.equal((await call('GET', '/students/10', admin)).status, 404);
 });
+
+test('request bodies are checked against their DTOs', async () => {
+  const wrongType = async (method, path, headers, body) => {
+    const response = await call(method, path, headers, body);
+    assert.equal(response.status, 400, `${method} ${path}`);
+    assert.equal(typeof response.body.message, 'string');
+  };
+  await wrongType('PATCH', '/students/me', as(11), { phone: 123 });
+  await wrongType('PATCH', '/academic-years/current', admin, { registrationsLocked: 'yes' });
+  await wrongType('POST', '/academic-years', admin, { label: '2030/2031', startsOn: '2030-09-01', endsOn: '2031-08-31', isCurrent: 'yes' });
+  await wrongType('PATCH', '/students/11/national-id-verified', admin, {});
+  await wrongType('POST', '/students/bulk-level', admin, { studentIds: 'all', level: '1' });
+  await wrongType('POST', '/internal/students', {}, { id: 'x', fullNameEn: 'A', universityId: '1', email: 'a@b.co' });
+});
+
+test('every request is logged by the interceptor', async (t) => {
+  const log = t.mock.method(console, 'log', () => {});
+  await ok('GET', '/students/me', as(11));
+  assert.ok(log.mock.calls.some(({ arguments: [line] }) => /^\[students\] GET \/students\/me \d+ms$/.test(line)));
+});

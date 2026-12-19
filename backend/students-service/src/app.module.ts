@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ClientsModule, Transport } from '@nestjs/microservices';
+import { LoggingInterceptor } from './common/logging.interceptor';
 import { DatabaseService } from './database';
 import { HealthController } from './health.controller';
 import { InternalController } from './internal.controller';
@@ -28,6 +30,6 @@ import { YearsService } from './years.service';
     ]),
   ],
   controllers: [HealthController, StudentsController, RegistrationsController, EnrollmentsController, YearsController, InternalController],
-  providers: [DatabaseService, ServicesClient, YearsService, StudentsService, LevelsService],
+  providers: [DatabaseService, ServicesClient, YearsService, StudentsService, LevelsService, { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor }],
 })
 export class AppModule {}

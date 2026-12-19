@@ -1,10 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Put, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Put, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import type { Request, Response } from 'express';
-import { callerOf, requireRole } from './common/caller';
+import type { Response } from 'express';
+import type { Caller } from './common/caller';
+import { CurrentCaller, Roles, RolesGuard } from './common/roles.guard';
+import { SidePipe } from './common/side.pipe';
 import type { Body as Fields } from './common/validate';
+import { bodyPipe } from './common/validation.pipe';
+import { AssignLevelDto, BulkLevelDto, EnrollmentStatusDto, RegisterLevelDto, VerifyNationalIdDto } from './dto/level.dto';
+import { UpdateProfileDto } from './dto/student.dto';
+import { CreateYearDto, UpdateYearDto } from './dto/year.dto';
 import { LevelsService } from './levels.service';
-import { MAX_IMAGE_BYTES, StudentsService, toSide } from './students.service';
+import { MAX_IMAGE_BYTES, StudentsService } from './students.service';
+import { Side } from './types';
 import { YearsService } from './years.service';
 
 const imageUpload = { limits: { fileSize: MAX_IMAGE_BYTES * 3, files: 1 } };
@@ -20,6 +27,7 @@ function download(res: Response, contentType: string, data: Buffer | string, fil
 }
 
 @Controller('students')
+@UseGuards(RolesGuard)
 export class StudentsController {
   constructor(
     private readonly students: StudentsService,
@@ -27,170 +35,173 @@ export class StudentsController {
   ) {}
 
   @Get('me')
-  me(@Req() req: Request) {
-    return this.students.me(callerOf(req).id);
+  me(@CurrentCaller() caller: Caller) {
+    return this.students.me(caller.id);
   }
 
   @Patch('me')
-  update(@Req() req: Request, @Body() body: Fields) {
-    return this.students.updateMe(callerOf(req).id, body ?? {});
+  update(@CurrentCaller() caller: Caller, @Body(bodyPipe) body: UpdateProfileDto) {
+    return this.students.updateMe(caller.id, body as Fields);
   }
 
   @Post('me/national-id/:side')
   @UseInterceptors(FileInterceptor('file', imageUpload))
-  upload(@Req() req: Request, @Param('side') side: string, @UploadedFile() file?: { buffer: Buffer }) {
-    return this.students.saveImage(callerOf(req).id, toSide(side), file);
+  upload(@CurrentCaller() caller: Caller, @Param('side', SidePipe) side: Side, @UploadedFile() file?: { buffer: Buffer }) {
+    return this.students.saveImage(caller.id, side, file);
   }
 
   @Get('me/ecpc-eligibility')
-  eligibility(@Req() req: Request) {
-    return this.students.eligibility(callerOf(req).id);
+  eligibility(@CurrentCaller() caller: Caller) {
+    return this.students.eligibility(caller.id);
   }
 
   @Post('me/advance')
-  advance(@Req() req: Request) {
-    return this.levels.advance(callerOf(req).id);
+  advance(@CurrentCaller() caller: Caller) {
+    return this.levels.advance(caller.id);
   }
 
   @Get()
-  list(@Req() req: Request, @Query() query: Fields) {
-    requireRole(req, 'admin');
+  @Roles('admin')
+  list(@Query() query: Fields) {
     return this.students.list(query);
   }
 
   @Get('export.csv')
-  async export(@Req() req: Request, @Query() query: Fields, @Res() res: Response) {
-    requireRole(req, 'admin');
+  @Roles('admin')
+  async export(@Query() query: Fields, @Res() res: Response) {
     const file = await this.students.exportCsv(query);
     download(res, 'text/csv; charset=utf-8', file.csv, file.filename);
   }
 
   @Get('national-id-archive')
-  async archive(@Req() req: Request, @Res() res: Response) {
-    requireRole(req, 'admin');
+  @Roles('admin')
+  async archive(@Res() res: Response) {
     const filename = `national-id-images-${new Date().toISOString().slice(0, 10)}.zip`;
     download(res, 'application/zip', await this.students.archive(), filename);
   }
 
   @Post('bulk-level')
   @HttpCode(200)
-  bulk(@Req() req: Request, @Body() body: Fields) {
-    requireRole(req, 'admin');
-    return this.levels.assignMany(body ?? {});
+  @Roles('admin')
+  bulk(@Body(bodyPipe) body: BulkLevelDto) {
+    return this.levels.assignMany(body as object as Fields);
   }
 
   @Get(':id')
-  detail(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
-    return this.students.detail(id, requireRole(req, 'staff').role === 'admin');
+  @Roles('staff')
+  detail(@CurrentCaller() caller: Caller, @Param('id', ParseIntPipe) id: number) {
+    return this.students.detail(id, caller.role === 'admin');
   }
 
   @Get(':id/enrollments')
-  history(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
-    requireRole(req, 'staff');
+  @Roles('staff')
+  history(@Param('id', ParseIntPipe) id: number) {
     return this.levels.history(id);
   }
 
   @Delete(':id')
-  remove(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
-    return this.students.remove(id, requireRole(req, 'admin').id);
+  @Roles('admin')
+  remove(@CurrentCaller() caller: Caller, @Param('id', ParseIntPipe) id: number) {
+    return this.students.remove(id, caller.id);
   }
 
   @Patch(':id/national-id-verified')
-  verify(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() body: Fields) {
-    requireRole(req, 'admin');
-    return this.students.setVerified(id, body?.verified);
+  @Roles('admin')
+  verify(@Param('id', ParseIntPipe) id: number, @Body(bodyPipe) body: VerifyNationalIdDto) {
+    return this.students.setVerified(id, body.verified);
   }
 
   @Get(':id/national-id/:side')
-  async image(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Param('side') side: string, @Res() res: Response) {
-    requireRole(req, 'admin');
-    const image = await this.students.image(id, toSide(side));
+  @Roles('admin')
+  async image(@Param('id', ParseIntPipe) id: number, @Param('side', SidePipe) side: Side, @Res() res: Response) {
+    const image = await this.students.image(id, side);
     download(res, image.contentType, image.data);
   }
 
   @Put(':id/level')
-  level(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() body: Fields) {
-    requireRole(req, 'admin');
-    return this.levels.assign(id, body?.level);
+  @Roles('admin')
+  level(@Param('id', ParseIntPipe) id: number, @Body(bodyPipe) body: AssignLevelDto) {
+    return this.levels.assign(id, body.level);
   }
 }
 
 @Controller('registrations')
+@UseGuards(RolesGuard)
 export class RegistrationsController {
   constructor(private readonly levels: LevelsService) {}
 
   @Post()
-  register(@Req() req: Request, @Body() body: Fields) {
-    return this.levels.register(callerOf(req).id, body ?? {});
+  register(@CurrentCaller() caller: Caller, @Body(bodyPipe) body: RegisterLevelDto) {
+    return this.levels.register(caller.id, body as Fields);
   }
 
   @Get()
-  pending(@Req() req: Request) {
-    requireRole(req, 'admin');
+  @Roles('admin')
+  pending() {
     return this.levels.pending();
   }
 
   @Post(':id/approve')
   @HttpCode(200)
-  approve(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
-    requireRole(req, 'admin');
+  @Roles('admin')
+  approve(@Param('id', ParseIntPipe) id: number) {
     return this.levels.approve(id);
   }
 
   @Delete(':id')
-  deny(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
-    requireRole(req, 'admin');
+  @Roles('admin')
+  deny(@Param('id', ParseIntPipe) id: number) {
     return this.levels.deny(id);
   }
 }
 
 @Controller('enrollments')
+@UseGuards(RolesGuard)
 export class EnrollmentsController {
   constructor(private readonly levels: LevelsService) {}
 
   @Get('me')
-  mine(@Req() req: Request) {
-    return this.levels.mine(callerOf(req).id);
+  mine(@CurrentCaller() caller: Caller) {
+    return this.levels.mine(caller.id);
   }
 
   @Get()
-  roster(@Req() req: Request, @Query() query: Fields) {
-    requireRole(req, 'staff');
+  @Roles('staff')
+  roster(@Query() query: Fields) {
     return this.levels.roster(query);
   }
 
   @Patch(':id/status')
-  status(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() body: Fields) {
-    requireRole(req, 'staff');
-    return this.levels.setStatus(id, body?.status);
+  @Roles('staff')
+  status(@Param('id', ParseIntPipe) id: number, @Body(bodyPipe) body: EnrollmentStatusDto) {
+    return this.levels.setStatus(id, body.status);
   }
 }
 
 @Controller('academic-years')
+@UseGuards(RolesGuard)
 export class YearsController {
   constructor(private readonly years: YearsService) {}
 
   @Get()
-  list(@Req() req: Request) {
-    callerOf(req);
+  list() {
     return this.years.list();
   }
 
   @Get('current')
-  current(@Req() req: Request) {
-    callerOf(req);
+  current() {
     return this.years.current();
   }
 
   @Patch('current')
-  update(@Req() req: Request, @Body() body: Fields) {
-    requireRole(req, 'admin');
-    return this.years.updateCurrent(body ?? {});
+  @Roles('admin')
+  update(@Body(bodyPipe) body: UpdateYearDto) {
+    return this.years.updateCurrent(body as Fields);
   }
 
   @Post()
-  create(@Req() req: Request, @Body() body: Fields) {
-    requireRole(req, 'admin');
-    return this.years.create(body ?? {});
+  @Roles('admin')
+  create(@Body(bodyPipe) body: CreateYearDto) {
+    return this.years.create(body as object as Fields);
   }
 }

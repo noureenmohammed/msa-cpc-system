@@ -167,3 +167,26 @@ test('standings.remove and scoring.purgeStudent', async () => {
   await standing(2, 'Omar Khaled Samir Fathy', 1);
   assert.deepEqual(await send('adjustments.list', { studentId: 2 }), []);
 });
+
+test('payloads are checked against their DTOs', async () => {
+  await fails('standings.upsert', { studentId: 9, fullNameEn: 'Nour Sami Adel Kamal', currentLevel: 1, isMaster: 'yes' }, 400);
+  await fails('adjustments.create', { studentId: 2, points: 5, createdBy: 100, reason: 42 }, 400);
+});
+
+test('the read-only guard blocks writes but not reads', async () => {
+  process.env.SCORING_READ_ONLY = 'true';
+  try {
+    await fails('standings.upsert', { studentId: 2, fullNameEn: 'Omar Khaled Samir Fathy', currentLevel: 1, isMaster: false }, 503);
+    await fails('adjustments.create', { studentId: 2, points: 5, createdBy: 100 }, 503);
+    await fails('scoring.purgeStudent', { studentId: 2 }, 503);
+    assert.ok(Array.isArray(await send('leaderboard.global')));
+  } finally {
+    delete process.env.SCORING_READ_ONLY;
+  }
+});
+
+test('every message is logged by the interceptor', async (t) => {
+  const log = t.mock.method(console, 'log', () => {});
+  await send('scoring.health');
+  assert.ok(log.mock.calls.some(({ arguments: [line] }) => /^\[scoring\] scoring\.health \d+ms$/.test(line)));
+});

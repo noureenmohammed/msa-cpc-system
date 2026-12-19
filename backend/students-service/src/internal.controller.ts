@@ -1,5 +1,8 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
-import { ids, type Body as Fields } from './common/validate';
+import { IdListPipe } from './common/id-list.pipe';
+import type { Body as Fields } from './common/validate';
+import { bodyPipe } from './common/validation.pipe';
+import { CreateStudentDto } from './dto/student.dto';
 import { LevelsService } from './levels.service';
 import { StudentsService } from './students.service';
 import { YearsService } from './years.service';
@@ -13,8 +16,8 @@ export class InternalController {
   ) {}
 
   @Post('students')
-  create(@Body() body: Fields) {
-    return this.students.create(body ?? {});
+  create(@Body(bodyPipe) body: CreateStudentDto) {
+    return this.students.create(body as object as Fields);
   }
 
   @Get('students/university-id-taken/:universityId')
@@ -28,13 +31,13 @@ export class InternalController {
   }
 
   @Get('students/names')
-  names(@Query('ids') list?: string) {
-    return this.students.names(ids(list));
+  names(@Query('ids', IdListPipe) list: number[]) {
+    return this.students.names(list);
   }
 
   @Get('students/batch')
-  batch(@Query('ids') list?: string) {
-    return this.students.batch(ids(list));
+  batch(@Query('ids', IdListPipe) list: number[]) {
+    return this.students.batch(list);
   }
 
   @Get('students/handles')
